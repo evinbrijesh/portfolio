@@ -10,7 +10,7 @@ function Experience() {
         <span className="block font-headline text-[0.625rem] uppercase tracking-[0.4em] text-accent-green mb-6">
           TRACK RECORD
         </span>
-        <h2 className="font-headline text-4xl font-bold tracking-tighter text-text-primary mb-16">
+        <h2 className="font-headline text-2xl sm:text-3xl md:text-4xl font-bold tracking-tighter text-text-primary mb-16 break-words">
           EXPERIENCE_&amp;_LEADERSHIP
         </h2>
 

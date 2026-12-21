@@ -20,17 +20,20 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
     return s1.includes(s2) || s2.includes(s1)
   }
 
+  const scrollBehavior = () =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'
+
   const handleCategorySelect = (cat) => {
     const nextCat = activeCategory === cat ? null : cat
     setActiveCategory(nextCat)
 
-    // On mobile devices, smoothly auto-scroll down to the selected category card
+    // On mobile devices, auto-scroll down to the selected category card
     if (nextCat && window.innerWidth < 768) {
       const cardId = `skill-card-${nextCat.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
       setTimeout(() => {
         const el = document.getElementById(cardId)
         if (el) {
-          el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+          el.scrollIntoView({ behavior: scrollBehavior(), block: 'center' })
         }
       }, 80)
     }
@@ -40,12 +43,12 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
     const nextSkill = hoveredSkill === skill ? null : skill
     setHoveredSkill?.(nextSkill)
 
-    // On mobile devices, auto-scroll to matching project in TECHNICAL_WORKS
+    // On mobile devices, auto-scroll to matching project in PRIMARY_SYSTEMS
     if (nextSkill && window.innerWidth < 768) {
       setTimeout(() => {
         const projectsEl = document.getElementById('projects')
         if (projectsEl) {
-          projectsEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          projectsEl.scrollIntoView({ behavior: scrollBehavior(), block: 'start' })
         }
       }, 80)
     }
@@ -65,8 +68,10 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
           {/* Category filter pills */}
           <div className="flex flex-wrap gap-2" role="group" aria-label="Filter skills by category">
             <button
+              type="button"
               onClick={() => setActiveCategory(null)}
-              className={`px-3 py-1 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
+              aria-pressed={activeCategory === null}
+              className={`px-3 py-1.5 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
                 activeCategory === null
                   ? 'bg-accent-green text-bg border-accent-green font-semibold'
                   : 'bg-transparent text-text-muted border-surface-high hover:border-text-dim hover:text-text-primary'
@@ -77,8 +82,10 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
             {categories.map(cat => (
               <button
                 key={cat}
+                type="button"
                 onClick={() => handleCategorySelect(cat)}
-                className={`px-3 py-1 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
+                aria-pressed={activeCategory === cat}
+                className={`px-3 py-1.5 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
                   activeCategory === cat
                     ? 'bg-accent-green text-bg border-accent-green font-semibold'
                     : 'bg-transparent text-text-muted border-surface-high hover:border-text-dim hover:text-text-primary'
@@ -93,36 +100,44 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           {portfolio.skills.map((group) => {
             const cardId = `skill-card-${group.category.toLowerCase().replace(/[^a-z0-9]/g, '-')}`
+            const isCardFocused = activeCategory === group.category
             return (
               <div
                 key={group.category}
                 id={cardId}
-                onClick={() => handleCategorySelect(group.category)}
-                className={`bg-surface-low p-6 rounded-[0.25rem] cursor-pointer transition-all duration-300 ${
-                  activeCategory === null || activeCategory === group.category
+                className={`bg-surface-low p-6 rounded-[0.25rem] transition-all duration-300 ${
+                  activeCategory === null || isCardFocused
                     ? 'opacity-100 ring-1 ring-transparent hover:ring-accent-green/30'
                     : 'opacity-30'
                 }`}
               >
-                <div className="flex items-center gap-2 mb-6">
-                  <div className="w-1.5 h-1.5 bg-accent-green rounded-full"></div>
-                  <h3 className="font-headline text-sm font-bold tracking-wider uppercase text-text-primary">
-                    {group.category}
-                  </h3>
+                <div className="mb-6">
+                  <button
+                    type="button"
+                    onClick={() => handleCategorySelect(group.category)}
+                    aria-pressed={isCardFocused}
+                    aria-label={`Filter by ${group.category}`}
+                    className="flex items-center gap-2 text-left bg-transparent border-0 cursor-pointer group/cat"
+                  >
+                    <span className="w-1.5 h-1.5 bg-accent-green rounded-full shrink-0" aria-hidden="true" />
+                    <h3 className="font-headline text-sm font-bold tracking-wider uppercase text-text-primary group-hover/cat:text-accent-green transition-colors">
+                      {group.category}
+                    </h3>
+                  </button>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {group.items.map((skill) => {
                     const highlighted = isMatch(skill)
                     return (
-                      <span
+                      <button
                         key={skill}
+                        type="button"
                         onMouseEnter={() => setHoveredSkill?.(skill)}
                         onMouseLeave={() => setHoveredSkill?.(null)}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          handleSkillTap(skill)
-                        }}
-                        className={`px-3 py-1 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 cursor-pointer ${
+                        onClick={() => handleSkillTap(skill)}
+                        aria-pressed={highlighted}
+                        aria-label={`Highlight projects using ${skill}`}
+                        className={`px-3 py-1.5 text-xs font-headline tracking-wider rounded-[0.125rem] border-0 transition-all duration-200 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none ${
                           highlighted
                             ? 'bg-accent-green text-bg font-bold shadow-[0_0_12px_rgba(118,170,131,0.4)] scale-105'
                             : activeItems === null || activeItems.has(skill)
@@ -131,7 +146,7 @@ function Skills({ hoveredSkill, setHoveredSkill }) {
                         }`}
                       >
                         {skill}
-                      </span>
+                      </button>
                     )
                   })}
                 </div>

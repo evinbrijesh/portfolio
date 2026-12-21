@@ -27,10 +27,11 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
 
     // On mobile screens, auto-scroll up to TOOLSET section so user sees matching skill
     if (nextTag && window.innerWidth < 768) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       setTimeout(() => {
         const skillsEl = document.getElementById('skills')
         if (skillsEl) {
-          skillsEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          skillsEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
         }
       }, 80)
     }
@@ -55,7 +56,7 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
             : 'rgba(118,170,131,0.35)'
           : 'rgba(42,42,42,1)',
       }}
-      className="grid grid-cols-1 lg:grid-cols-2 border rounded-sm overflow-hidden bg-[#131313]/90"
+      className="grid grid-cols-1 lg:grid-cols-2 border rounded-sm overflow-hidden bg-[#131313]/90 motion-reduce:transform-none motion-reduce:transition-none"
     >
       {/* ── LEFT: Custom Interactive SVG Architecture Diagram ── */}
       <div
@@ -64,6 +65,7 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
         {/* Subtle grid background texture */}
         <div
           className="absolute inset-0 opacity-[0.03] pointer-events-none"
+          aria-hidden="true"
           style={{
             backgroundImage: 'radial-gradient(circle, #76AA83 1px, transparent 1px)',
             backgroundSize:  '16px 16px',
@@ -71,12 +73,12 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
         />
 
         {/* Corner marks */}
-        <span className="absolute top-0 left-0   w-3 h-3 border-t border-l border-accent-green/20 pointer-events-none" />
-        <span className="absolute top-0 right-0  w-3 h-3 border-t border-r border-accent-green/20 pointer-events-none" />
-        <span className="absolute bottom-0 left-0  w-3 h-3 border-b border-l border-accent-green/20 pointer-events-none" />
-        <span className="absolute bottom-0 right-0 w-3 h-3 border-b border-r border-accent-green/20 pointer-events-none" />
+        <span className="absolute top-0 left-0   w-3 h-3 border-t border-l border-accent-green/20 pointer-events-none" aria-hidden="true" />
+        <span className="absolute top-0 right-0  w-3 h-3 border-t border-r border-accent-green/20 pointer-events-none" aria-hidden="true" />
+        <span className="absolute bottom-0 left-0  w-3 h-3 border-b border-l border-accent-green/20 pointer-events-none" aria-hidden="true" />
+        <span className="absolute bottom-0 right-0 w-3 h-3 border-b border-r border-accent-green/20 pointer-events-none" aria-hidden="true" />
 
-        <div className="w-full max-w-md">
+        <div className="w-full max-w-md" role="img" aria-label={`${project.name} architecture diagram`}>
           <ProjectDiagram name={project.name} isHovered={isCardActive} />
         </div>
       </div>
@@ -119,22 +121,22 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
             {project.tags.map(tag => {
               const activeTag = isTagMatch(tag)
               return (
-                <span
+                <button
                   key={tag}
+                  type="button"
                   onMouseEnter={() => setHoveredSkill?.(tag)}
                   onMouseLeave={() => setHoveredSkill?.(null)}
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    handleTagTap(tag)
-                  }}
-                  className={`px-2.5 py-1 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 cursor-pointer ${
+                  onClick={() => handleTagTap(tag)}
+                  aria-pressed={activeTag}
+                  aria-label={`Highlight skill ${tag}`}
+                  className={`px-2.5 py-1.5 text-xs font-headline tracking-wider rounded-[0.125rem] border-0 transition-all duration-200 cursor-pointer motion-reduce:transform-none motion-reduce:transition-none ${
                     activeTag
                       ? 'bg-accent-green text-bg font-bold shadow-[0_0_10px_rgba(118,170,131,0.4)] scale-105'
                       : 'bg-surface-high text-text-muted hover:text-accent-green hover:bg-surface-bright'
                   }`}
                 >
                   {tag}
-                </span>
+                </button>
               )
             })}
           </div>
@@ -154,10 +156,11 @@ function ProjectCard({ project, index, hoveredSkill, setHoveredSkill }) {
               href={project.url}
               target="_blank"
               rel="noopener noreferrer"
+              aria-label={`View ${project.name} source code on GitHub`}
               className="group flex items-center gap-2 font-headline text-[0.625rem] uppercase tracking-[0.3em] text-text-dim hover:text-accent-green transition-colors duration-300"
             >
               <span>SOURCE_CODE</span>
-              <span className="transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-transform duration-200">
+              <span className="transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 motion-reduce:transform-none transition-transform duration-200" aria-hidden="true">
                 ↗
               </span>
             </a>
@@ -187,10 +190,11 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
   const handleCategorySelect = (cat) => {
     setActiveCategory(cat)
     if (window.innerWidth < 768) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       setTimeout(() => {
         const projectsEl = document.getElementById('projects')
         if (projectsEl) {
-          projectsEl.scrollIntoView({ behavior: 'smooth', block: 'start' })
+          projectsEl.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'start' })
         }
       }, 80)
     }
@@ -205,7 +209,7 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
             <span className="block font-headline text-[0.625rem] uppercase tracking-[0.4em] text-accent-green mb-3">
               FEATURED CASES
             </span>
-            <h2 className="font-headline text-4xl font-bold tracking-tighter text-text-primary">
+            <h2 className="font-headline text-2xl sm:text-3xl md:text-4xl font-bold tracking-tighter text-text-primary">
               PRIMARY_SYSTEMS
             </h2>
           </div>
@@ -215,8 +219,10 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
             {CATEGORIES.map(cat => (
               <button
                 key={cat}
+                type="button"
                 onClick={() => handleCategorySelect(cat)}
-                className={`px-3 py-1 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
+                aria-pressed={activeCategory === cat}
+                className={`px-3 py-1.5 text-xs font-headline tracking-wider rounded-[0.125rem] transition-all duration-200 border ${
                   activeCategory === cat
                     ? 'bg-accent-green text-bg border-accent-green font-semibold'
                     : 'bg-transparent text-text-muted border-surface-high hover:border-text-dim hover:text-text-primary'
@@ -249,12 +255,15 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
                 <span className="font-headline text-[0.625rem] uppercase tracking-[0.3em] text-accent-green block mb-1">
                   SECONDARY CATALOG
                 </span>
-                <h3 className="font-headline text-lg font-bold text-text-primary tracking-tight">
+                <h3 className="font-headline text-base sm:text-lg font-bold text-text-primary tracking-tight break-words">
                   ARCHIVED_&amp;_SPECIALIZED_WORKS
                 </h3>
               </div>
               <button
+                type="button"
                 onClick={() => setShowArchive(!showArchive)}
+                aria-expanded={showArchive}
+                aria-controls="archived-works-list"
                 className="self-start sm:self-auto px-4 py-2 border border-[#383838] hover:border-accent-green text-xs font-mono text-text-muted hover:text-accent-green rounded-sm transition-colors duration-200"
               >
                 {showArchive ? '[-] COLLAPSE CATALOG' : `[+] EXPAND CATALOG (${portfolio.archive.length} WORKS)`}
@@ -262,7 +271,7 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
             </div>
 
             {showArchive && (
-              <div className="divide-y divide-[#2A2A2A] mt-2 animate-term-in">
+              <div id="archived-works-list" className="divide-y divide-[#2A2A2A] mt-2 animate-term-in">
                 {portfolio.archive.map((item) => (
                   <div key={item.name} className="py-5 flex flex-col md:flex-row md:items-start justify-between gap-4">
                     <div className="space-y-1.5 flex-1 min-w-0">
@@ -290,11 +299,12 @@ function Projects({ hoveredSkill, setHoveredSkill }) {
                       <a
                         href={item.url}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
+                        aria-label={`View ${item.name} repository on GitHub`}
                         className="self-start md:self-center font-mono text-xs text-text-dim hover:text-accent-green transition-colors flex items-center gap-1.5 shrink-0 px-3 py-1 border border-[#2A2A2A] rounded-sm hover:border-accent-green/40"
                       >
                         <span>[ REPO ]</span>
-                        <span>↗</span>
+                        <span aria-hidden="true">↗</span>
                       </a>
                     )}
                   </div>
