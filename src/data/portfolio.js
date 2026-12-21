@@ -6,6 +6,13 @@ export const portfolio = {
   tagline: 'cs engineer & systems builder — AI agent security, adaptive honeypots, and resilient architectures.',
   location: 'Kothamangalam, IN',
   degree: 'B.Tech CSE @ MACE (\'27)',
+  education: {
+    institution: 'Mar Athanasius College of Engineering',
+    shortInstitution: 'Mar Athanasius College of Engg',
+    degree: 'B.Tech CSE \'27',
+    cgpa: '7.88',
+  },
+  focus: 'AI Agent Security, Defensive Systems, Geospatial ML',
   status: 'AVAILABLE FOR ROLES',
 
 
@@ -50,7 +57,7 @@ export const portfolio = {
       url:         'https://github.com/evinbrijesh/RAVEN',
     },
     {
-      name:        'MIRAGEPOT',
+      name:        'MiragePot',
       year:        '2026',
       type:        'DEFENSIVE SECURITY / AI',
       stamp:       'DEFENSIVE SYSTEM',
@@ -172,6 +179,6 @@ export const portfolio = {
     github:   'https://github.com/evinbrijesh',
     linkedin: 'https://linkedin.com/in/evinbrijesh',
     domain:   'https://evinbrijesh.is-a.dev',
-    cv:       '/Evin_Brijesh_Nov.pdf',
+    cv:       '/cv.pdf',
   }
 }

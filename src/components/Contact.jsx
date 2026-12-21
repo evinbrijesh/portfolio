@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { portfolio } from '../data/portfolio'
-import resumePDF from '../assets/Evin_Brijesh_Nov.pdf'
 import { useScrollReveal } from '../hooks/useScrollReveal'
 
 function Contact({ enterTerminal, isTransitioning }) {
@@ -30,6 +29,7 @@ function Contact({ enterTerminal, isTransitioning }) {
         {/* Email — click to copy */}
         <div className="relative flex flex-col items-center gap-2">
           <button
+            type="button"
             onClick={handleCopyEmail}
             title="Click to copy email address"
             className="group font-body text-accent-green hover:text-accent-green/70 transition-colors duration-300 flex items-center gap-2 cursor-pointer bg-transparent border-none"
@@ -50,14 +50,16 @@ function Contact({ enterTerminal, isTransitioning }) {
           </button>
 
           {/* Copy toast */}
-          {copied && (
-            <span
-              key={Date.now()}
-              className="copy-toast font-headline text-[0.625rem] uppercase tracking-widest text-accent-green pointer-events-none"
-            >
-              [ COPIED_ ]
-            </span>
-          )}
+          <div aria-live="polite" className="min-h-[1rem]">
+            {copied && (
+              <span
+                key={Date.now()}
+                className="copy-toast font-headline text-[0.625rem] uppercase tracking-widest text-accent-green pointer-events-none"
+              >
+                [ COPIED_ ]
+              </span>
+            )}
+          </div>
         </div>
 
         {/* Icon links */}
@@ -101,7 +103,7 @@ function Contact({ enterTerminal, isTransitioning }) {
 
           {/* Resume download */}
           <a
-            href={resumePDF}
+            href={portfolio.contact.cv}
             download="Evin_Brijesh_Resume.pdf"
             aria-label="Download resume PDF"
             className="text-text-dim hover:text-text-primary transition-colors duration-300"
@@ -117,6 +119,7 @@ function Contact({ enterTerminal, isTransitioning }) {
 
         {/* Enter TUI button */}
         <button
+          type="button"
           onClick={enterTerminal}
           disabled={isTransitioning}
           className="font-headline text-[0.625rem] uppercase tracking-[0.4em] text-text-dim hover:text-accent-green transition-colors duration-300 bg-transparent border-none cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed mt-8"

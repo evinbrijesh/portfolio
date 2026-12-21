@@ -206,7 +206,7 @@ function Note({ x, y, text }) {
   )
 }
 
-// ── Diagram 1: MIRAGEPOT ───────────────────────────────────────────────────
+// ── Diagram 1: MiragePot ───────────────────────────────────────────────────
 //  [ATTACKER] ──> [PARAMIKO] ──> [CMD ENGINE] ──> [MITRE DEF]
 //                                     │
 //               ┌─────────────────────┼─────────────────────┐
@@ -216,7 +216,7 @@ function Note({ x, y, text }) {
 //              └──────────────────────┼─────────────────────┘
 //                                     ↓
 //                          [PROMETHEUS & GRAFANA]
-function MiragepotDiagram({ isHovered }) {
+function MiragePotDiagram({ isHovered }) {
   return (
     <svg viewBox="0 0 390 195" className="w-full h-full" shapeRendering="geometricPrecision" textRendering="geometricPrecision">
       {/* Row 1 Nodes */}
@@ -589,7 +589,8 @@ function SirenDiagram({ isHovered }) {
 // ── Dispatcher ─────────────────────────────────────────────────────────────
 const MAP = {
   RAVEN:           RavenDiagram,
-  MIRAGEPOT:       MiragepotDiagram,
+  MiragePot:       MiragePotDiagram,
+  MIRAGEPOT:       MiragePotDiagram,
   SIREN:           SirenDiagram,
   AEGISIMAGE:      AegisimageDiagram,
   VULNTRACKER:     VulntrackerDiagram,
