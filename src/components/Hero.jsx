@@ -122,7 +122,7 @@ function Hero() {
                     loading="eager"
                     decoding="async"
                     onError={() => setImgError(true)}
-                    className="w-full aspect-[3/4] object-cover filter grayscale-[30%] contrast-110 brightness-95 scale-100 group-hover:scale-[1.03] group-hover:grayscale-0 group-hover:contrast-100 group-hover:brightness-100 motion-reduce:transform-none motion-reduce:transition-none transition-all duration-500 rounded-sm"
+                    className="w-full aspect-[3/4] object-cover filter grayscale contrast-125 brightness-90 scale-100 group-hover:scale-105 group-hover:grayscale-0 group-hover:contrast-100 group-hover:brightness-100 motion-reduce:transform-none motion-reduce:transition-none transition-all duration-500 rounded-sm"
                   />
                 </picture>
               )}
@@ -145,7 +145,7 @@ function Hero() {
               <div className="hidden sm:block absolute inset-0 z-10 pointer-events-none glitch-slices group-hover:animate-glitch" aria-hidden="true" />
 
               {/* LIVE DATA READOUT — compact on mobile, full HUD on >= sm */}
-              <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-4 bg-gradient-to-t from-black/75 via-black/30 to-transparent" aria-hidden="true">
+              <div className="absolute bottom-0 left-0 right-0 z-20 pointer-events-none p-3 sm:p-4 bg-gradient-to-t from-black/85 via-black/45 to-transparent" aria-hidden="true">
                 <div className="font-mono text-[10px] leading-relaxed text-accent-green/90">
                   <div className="flex justify-between items-center">
                     <span className="tracking-widest">[ FEED_DECODE ]</span>
@@ -182,8 +182,8 @@ function Hero() {
                 </div>
               </div>
 
-              {/* Subtle Bottom Vignette Overlay */}
-              <div className="bg-gradient-to-t from-[#131313] via-transparent to-transparent opacity-35 absolute inset-0 pointer-events-none z-20" aria-hidden="true" />
+              {/* Gradient Vignette Overlay */}
+              <div className="bg-gradient-to-t from-[#131313] via-transparent to-transparent opacity-55 absolute inset-0 pointer-events-none z-20" aria-hidden="true" />
             </div>
           </div>
         </div>
