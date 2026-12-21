@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from 'react'
 import Navbar from './components/Navbar'
 import Hero from './components/Hero'
 import About from './components/About'
@@ -7,8 +7,14 @@ import Projects from './components/Projects'
 import Experience from './components/Experience'
 import Contact from './components/Contact'
 import Footer from './components/Footer'
-import Terminal from './components/Terminal'
 import CRTTransition from './components/CRTTransition'
+
+const Terminal = lazy(() => import('./components/Terminal'))
+
+function prefersReducedMotion() {
+  return typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+}
 
 function App() {
   const [terminalMode, setTerminalMode] = useState(false)
@@ -16,67 +22,103 @@ function App() {
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [hoveredSkill, setHoveredSkill] = useState(null)
 
-  const enterTerminal = () => {
-    if (isTransitioning) return
+  const timersRef = useRef([])
+  const isTransitioningRef = useRef(false)
+
+  const clearTransitionTimers = useCallback(() => {
+    timersRef.current.forEach((id) => clearTimeout(id))
+    timersRef.current = []
+  }, [])
+
+  useEffect(() => {
+    return () => clearTransitionTimers()
+  }, [clearTransitionTimers])
+
+  const scheduleSteps = useCallback((steps) => {
+    clearTransitionTimers()
+    let elapsed = 0
+    steps.forEach(({ delay, action }) => {
+      elapsed += delay
+      const id = setTimeout(action, elapsed)
+      timersRef.current.push(id)
+    })
+  }, [clearTransitionTimers])
+
+  const enterTerminal = useCallback(() => {
+    if (isTransitioningRef.current || terminalMode) return
+    isTransitioningRef.current = true
     setIsTransitioning(true)
 
-    // Phase 1: fadeOut (150ms)
+    if (prefersReducedMotion()) {
+      clearTransitionTimers()
+      setTerminalMode(true)
+      setPhase('booting')
+      return
+    }
+
     setPhase('fadeOut')
-    setTimeout(() => {
-      // Phase 2: collapse (300ms)
-      setPhase('collapse')
-      setTimeout(() => {
-        // Phase 3: black (200ms)
-        setPhase('black')
-        setTimeout(() => {
+    scheduleSteps([
+      { delay: 150, action: () => setPhase('collapse') },
+      { delay: 300, action: () => setPhase('black') },
+      {
+        delay: 200,
+        action: () => {
           setTerminalMode(true)
-          // Phase 4: terminalIn (400ms)
           setPhase('terminalIn')
-          setTimeout(() => {
-            // Phase 5: booting
-            setPhase('booting')
-            // booting → ready is handled by Terminal/useTerminal
-          }, 400)
-        }, 200)
-      }, 300)
-    }, 150)
-  }
+        },
+      },
+      { delay: 400, action: () => setPhase('booting') },
+    ])
+  }, [terminalMode, clearTransitionTimers, scheduleSteps])
 
-  const exitTerminal = () => {
-    if (isTransitioning) return
+  const exitTerminal = useCallback(() => {
+    if (isTransitioningRef.current || !terminalMode) return
+    isTransitioningRef.current = true
     setIsTransitioning(true)
 
-    // Phase: fadeOut terminal
-    setPhase('fadeOut')
-    setTimeout(() => {
+    if (prefersReducedMotion()) {
+      clearTransitionTimers()
       setTerminalMode(false)
-      // Phase: collapse (expand) — line appears and expands
-      setPhase('collapse')
-      setTimeout(() => {
-        // Phase: black hold
-        setPhase('black')
-        setTimeout(() => {
-          // Phase: portfolio fades back in
-          setPhase('terminalIn')
-          setTimeout(() => {
-            setPhase('idle')
-            setIsTransitioning(false)
-          }, 400)
-        }, 200)
-      }, 300)
-    }, 150)
-  }
+      setPhase('idle')
+      isTransitioningRef.current = false
+      setIsTransitioning(false)
+      return
+    }
 
-  const setReady = () => {
+    setPhase('fadeOut')
+    scheduleSteps([
+      {
+        delay: 150,
+        action: () => {
+          setTerminalMode(false)
+          setPhase('collapse')
+        },
+      },
+      { delay: 300, action: () => setPhase('black') },
+      { delay: 200, action: () => setPhase('terminalIn') },
+      {
+        delay: 400,
+        action: () => {
+          setPhase('idle')
+          isTransitioningRef.current = false
+          setIsTransitioning(false)
+        },
+      },
+    ])
+  }, [terminalMode, clearTransitionTimers, scheduleSteps])
+
+  const setReady = useCallback(() => {
     setPhase('ready')
+    isTransitioningRef.current = false
     setIsTransitioning(false)
-  }
+  }, [])
 
   // Keyboard shortcut (Ctrl+K or Cmd+K) to toggle terminal mode
   useEffect(() => {
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
+        if (isTransitioningRef.current) return
         if (terminalMode) {
           exitTerminal()
         } else {
@@ -86,16 +128,18 @@ function App() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [terminalMode, isTransitioning])
+  }, [terminalMode, enterTerminal, exitTerminal])
 
   if (terminalMode) {
     return (
       <CRTTransition phase={phase} mode="terminal">
-        <Terminal
-          exitTerminal={exitTerminal}
-          isTransitioning={isTransitioning}
-          onBootComplete={setReady}
-        />
+        <Suspense fallback={<div className="fixed inset-0 z-[100] bg-black" />}>
+          <Terminal
+            exitTerminal={exitTerminal}
+            isTransitioning={isTransitioning}
+            onBootComplete={setReady}
+          />
+        </Suspense>
       </CRTTransition>
     )
   }
@@ -103,7 +147,7 @@ function App() {
   return (
     <CRTTransition phase={phase} mode="gui">
       <Navbar enterTerminal={enterTerminal} isTransitioning={isTransitioning} />
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <Hero />
         <div id="about" style={{ scrollMarginTop: '100px' }}>
           <About />

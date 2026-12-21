@@ -1,15 +1,61 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import { portfolio } from '../data/portfolio'
-import profilePic from '../assets/evinbrijesh.jpg'
 
-/** Escape user-supplied strings before injecting into innerHTML output lines. */
-function escapeHtml(str) {
-  return str
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
+const BOOT_LINES = [
+  {
+    type: 'spans',
+    parts: [
+      { text: '[ ' },
+      { text: 'OK', className: 'font-bold' },
+      { text: ' ] BIOS v1.4 .............. [OK]' },
+    ],
+  },
+  {
+    type: 'spans',
+    parts: [
+      { text: '[ ' },
+      { text: 'OK', className: 'font-bold' },
+      { text: ' ] MEMORY CHECK 640K ....... [OK]' },
+    ],
+  },
+  {
+    type: 'spans',
+    parts: [
+      { text: '[ ' },
+      { text: 'OK', className: 'font-bold' },
+      { text: ' ] LOADING KERNEL .......... [OK]' },
+    ],
+  },
+  {
+    type: 'spans',
+    parts: [
+      { text: '[ ' },
+      { text: 'OK', className: 'font-bold' },
+      { text: ' ] MOUNTING /dev/portfolio . [OK]' },
+    ],
+  },
+  { type: 'blank' },
+  {
+    type: 'spans',
+    parts: [
+      { text: 'PORTFOLIO OS', className: 'font-bold' },
+      { text: ' — Ready.' },
+    ],
+  },
+  { type: 'text', text: 'Unauthorized access is recorded.' },
+  { type: 'text', text: "Type 'help' or 'about' for commands, or 'exit' (or ESC) to return to GUI." },
+]
+
+function textLine(text, className) {
+  return { type: 'text', text, className }
+}
+
+function spansLine(...parts) {
+  return { type: 'spans', parts }
+}
+
+function blankLine() {
+  return { type: 'blank' }
 }
 
 export function useTerminal({ exitTerminal, onBootComplete }) {
@@ -18,42 +64,55 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
   const [commandHistory, setCommandHistory] = useState([])
   const [historyIndex, setHistoryIndex] = useState(-1)
   const [bootComplete, setBootComplete] = useState(false)
+  const [statusMessage, setStatusMessage] = useState('')
 
   const outputRef = useRef(null)
   const inputRef = useRef(null)
+  const streamTimeoutRef = useRef(null)
 
-  // Auto-scroll on new output with smooth behavior
+  const clearStreamTimer = useCallback(() => {
+    if (streamTimeoutRef.current) {
+      clearTimeout(streamTimeoutRef.current)
+      streamTimeoutRef.current = null
+    }
+  }, [])
+
+  // Auto-scroll on new output
   useEffect(() => {
     if (outputRef.current) {
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
       outputRef.current.scrollTo({
         top: outputRef.current.scrollHeight,
-        behavior: 'smooth',
+        behavior: reducedMotion ? 'auto' : 'smooth',
       })
     }
   }, [outputLines])
+
+  // Cleanup any active stream timer on unmount
+  useEffect(() => {
+    return () => clearStreamTimer()
+  }, [clearStreamTimer])
 
   // Run boot sequence on mount — with cleanup to prevent double execution in Strict Mode
   useEffect(() => {
     setOutputLines([])
     setBootComplete(false)
 
-    const bootLines = [
-      '[ <span class="font-bold">OK</span> ] BIOS v1.4 .............. [OK]',
-      '[ <span class="font-bold">OK</span> ] MEMORY CHECK 640K ....... [OK]',
-      '[ <span class="font-bold">OK</span> ] LOADING KERNEL .......... [OK]',
-      '[ <span class="font-bold">OK</span> ] MOUNTING /dev/portfolio . [OK]',
-      '',
-      '<span class="font-bold">PORTFOLIO OS</span> — Ready.',
-      'Unauthorized access is recorded.',
-      "Type 'help' or 'about' for commands, or 'exit' (or ESC) to return to GUI.",
-    ]
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reducedMotion) {
+      setOutputLines(BOOT_LINES)
+      setBootComplete(true)
+      onBootComplete?.()
+      inputRef.current?.focus()
+      return undefined
+    }
 
     let timeoutId
     let i = 0
 
     const printLine = () => {
-      if (i < bootLines.length) {
-        const line = bootLines[i]
+      if (i < BOOT_LINES.length) {
+        const line = BOOT_LINES[i]
         setOutputLines(prev => [...prev, line])
         i++
         timeoutId = setTimeout(printLine, 60)
@@ -74,27 +133,41 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   const streamOutput = useCallback((lines) => {
+    clearStreamTimer()
+
+    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    if (reducedMotion) {
+      setOutputLines(prev => [...prev, ...lines])
+      return
+    }
+
     let i = 0
-    let timeoutId
     const stream = () => {
       if (i < lines.length) {
         const line = lines[i]
         setOutputLines(prev => [...prev, line])
         i++
-        timeoutId = setTimeout(stream, 25)
+        streamTimeoutRef.current = setTimeout(stream, 25)
+      } else {
+        streamTimeoutRef.current = null
       }
     }
     stream()
-  }, [])
+  }, [clearStreamTimer])
 
   const processCommand = useCallback((cmd) => {
     const trimmed = cmd.trim().toLowerCase()
 
-    // Add the command echo to output (user input MUST be escaped)
-    setOutputLines(prev => [...prev, `<span class="text-text-muted">visitor@local:~$</span> ${escapeHtml(cmd)}`])
+    // Echo command safely as structured text (no raw HTML)
+    setOutputLines(prev => [
+      ...prev,
+      spansLine(
+        { text: 'visitor@local:~$ ', className: 'text-text-muted' },
+        { text: cmd }
+      ),
+    ])
 
-    // Add to history
-    if (trimmed && trimmed !== '') {
+    if (trimmed !== '') {
       setCommandHistory(prev => [...prev, cmd])
       setHistoryIndex(-1)
     }
@@ -102,17 +175,17 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
     switch (trimmed) {
       case 'help':
         streamOutput([
-          '<span class="font-bold">Available commands:</span>',
-          '',
-          '  <span class="text-accent-green">about</span> / <span class="text-accent-green">fetch</span> — Fastfetch system info & profile',
-          '  <span class="text-accent-green">skills</span>        — Technical skillset & toolset matrix',
-          '  <span class="text-accent-green">projects</span>      — Primary flagship project roster',
-          '  <span class="text-accent-green">archive</span>       — Secondary & archived project catalog',
-          '  <span class="text-accent-green">experience</span>    — Work, research & leadership history',
-          '  <span class="text-accent-green">contact</span>       — Contact details & links',
-          '  <span class="text-accent-green">status</span>        — Live telemetry & current tasks',
-          '  <span class="text-accent-green">clear</span>         — Clear terminal output',
-          '  <span class="text-accent-green">exit</span>          — Return to GUI mode',
+          textLine('Available commands:', 'font-bold'),
+          blankLine(),
+          spansLine({ text: '  ' }, { text: 'about', className: 'text-accent-green' }, { text: ' / ' }, { text: 'neofetch', className: 'text-accent-green' }, { text: ' / ' }, { text: 'fetch', className: 'text-accent-green' }, { text: ' — System info & active profile' }),
+          spansLine({ text: '  ' }, { text: 'skills', className: 'text-accent-green' }, { text: '        — Technical skillset & toolset matrix' }),
+          spansLine({ text: '  ' }, { text: 'projects', className: 'text-accent-green' }, { text: '      — Primary flagship project roster' }),
+          spansLine({ text: '  ' }, { text: 'archive', className: 'text-accent-green' }, { text: '       — Secondary & archived project catalog' }),
+          spansLine({ text: '  ' }, { text: 'experience', className: 'text-accent-green' }, { text: '    — Work, research & leadership history' }),
+          spansLine({ text: '  ' }, { text: 'contact', className: 'text-accent-green' }, { text: '       — Contact details & links' }),
+          spansLine({ text: '  ' }, { text: 'status', className: 'text-accent-green' }, { text: '        — Live telemetry & current tasks' }),
+          spansLine({ text: '  ' }, { text: 'clear', className: 'text-accent-green' }, { text: '         — Clear terminal output' }),
+          spansLine({ text: '  ' }, { text: 'exit', className: 'text-accent-green' }, { text: '          — Return to GUI mode' }),
         ])
         break
 
@@ -120,101 +193,96 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
       case 'fastfetch':
       case 'neofetch':
       case 'fetch':
-        setOutputLines(prev => [
-          ...prev,
-          `<div class="flex flex-col md:flex-row gap-8 items-center my-4 p-6 bg-[#131313]/95 border border-accent-green/40 rounded-sm shadow-xl">
-            <div class="relative w-44 sm:w-52 h-56 sm:h-64 shrink-0 border-2 border-accent-green/60 rounded-sm overflow-hidden shadow-2xl">
-              <img src="${profilePic}" alt="Evin Brijesh" class="w-full h-full object-cover filter grayscale contrast-125 brightness-95" />
-              <div class="absolute inset-0 scanlines opacity-50 pointer-events-none"></div>
-              <div class="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-accent-green"></div>
-              <div class="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-accent-green"></div>
-              <div class="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-accent-green"></div>
-              <div class="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-accent-green"></div>
-            </div>
-            <div class="font-mono text-sm sm:text-base leading-relaxed space-y-1.5 flex-1 min-w-0">
-              <div class="text-base sm:text-lg font-bold text-accent-green flex items-center justify-between border-b border-surface-high pb-2 mb-3">
-                <span>evin@brijesh-sys</span>
-                <span class="text-xs text-amber font-mono">[ ACTIVE_PROFILE ]</span>
-              </div>
-              <div><span class="text-accent-green font-bold">[ OS ]</span> Portfolio OS (CS Engineer &amp; Systems Builder)</div>
-              <div><span class="text-accent-green font-bold">[ EDU ]</span> Mar Athanasius College of Engg (B.Tech CSE '27 · CGPA 7.88)</div>
-              <div><span class="text-accent-green font-bold">[ ROLE ]</span> Cybersecurity Research Intern @ IIIT Kottayam</div>
-              <div><span class="text-accent-green font-bold">[ FOCUS ]</span> AI Agent Security, Defensive Systems, Geospatial ML</div>
-              <div><span class="text-accent-green font-bold">[ FLAGSHIP ]</span> RAVEN (AI Agent Security Regression &amp; Guardrails)</div>
-              <div><span class="text-accent-green font-bold">[ HONEYPOT ]</span> MiragePot (LLM SSH Honeypot · 566 tests ✓)</div>
-              <div><span class="text-accent-green font-bold">[ SATELLITE ]</span> SIREN (Glacial Flood Radar Early Warning)</div>
-              <div><span class="text-accent-green font-bold">[ DOMAIN ]</span> evinbrijesh.is-a.dev</div>
-              <div><span class="text-accent-green font-bold">[ LOC ]</span> Kothamangalam, IN</div>
-              <div><span class="text-accent-green font-bold">[ STATUS ]</span> <span class="text-accent-green font-bold animate-pulse-dot">AVAILABLE FOR ROLES</span></div>
-              <div class="pt-3 flex flex-wrap gap-2">
-                <span class="px-2.5 py-1 bg-red-500/20 text-red-400 text-xs rounded font-bold border border-red-500/30">AGENT_SEC</span>
-                <span class="px-2.5 py-1 bg-accent-green/20 text-accent-green text-xs rounded font-bold border border-accent-green/30">HONEYPOT</span>
-                <span class="px-2.5 py-1 bg-amber/20 text-amber text-xs rounded font-bold border border-amber/30">GEOSPATIAL</span>
-              </div>
-            </div>
-          </div>`
-        ])
+        clearStreamTimer()
+        setOutputLines(prev => [...prev, { type: 'neofetch' }])
         break
 
       case 'skills': {
-        const lines = ['', '<span class="font-bold">TECHNICAL SKILL MATRIX</span>', '']
+        const lines = [blankLine(), textLine('TECHNICAL SKILL MATRIX', 'font-bold'), blankLine()]
         portfolio.skills.forEach(group => {
-          lines.push(`  <span class="text-accent-green">${group.category.toUpperCase()}</span>`)
-          const items = group.items.join('  ·  ')
-          lines.push(`    ${items}`)
-          lines.push('')
+          lines.push(textLine(`  ${group.category.toUpperCase()}`, 'text-accent-green'))
+          lines.push(textLine(`    ${group.items.join('  ·  ')}`))
+          lines.push(blankLine())
         })
         streamOutput(lines)
         break
       }
 
       case 'projects': {
-        const lines = ['', '<span class="font-bold">FEATURED FLAGSHIP PROJECTS</span>', '']
+        const lines = [blankLine(), textLine('FEATURED FLAGSHIP PROJECTS', 'font-bold'), blankLine()]
         portfolio.projects.forEach((p, idx) => {
-          const badge = p.badge ? ` <span class="text-accent-green">[${p.badge}]</span>` : ''
-          const link = p.url ? ` <span class="text-text-dim">(${p.url})</span>` : ''
-          lines.push(`  <span class="text-accent-green">0${idx + 1}. [${p.name}]</span>  ${p.year}${badge}`)
-          lines.push(`     Type:  ${p.type}`)
-          lines.push(`     Desc:  ${p.description}`)
-          lines.push(`     Stack: ${p.tags.join(', ')}${link}`)
-          lines.push('')
+          const parts = [
+            { text: `  0${idx + 1}. [${p.name}]`, className: 'text-accent-green' },
+            { text: `  ${p.year}` },
+          ]
+          if (p.badge) {
+            parts.push({ text: ` [${p.badge}]`, className: 'text-accent-green' })
+          }
+          lines.push(spansLine(...parts))
+          lines.push(textLine(`     Type:  ${p.type}`))
+          lines.push(textLine(`     Desc:  ${p.description}`))
+          lines.push(
+            spansLine(
+              { text: `     Stack: ${p.tags.join(', ')}` },
+              ...(p.url ? [{ text: ` (${p.url})`, className: 'text-text-dim' }] : [])
+            )
+          )
+          lines.push(blankLine())
         })
-        lines.push('  <span class="text-text-dim">Tip: Type \'archive\' to inspect secondary &amp; specialized projects.</span>')
-        lines.push('')
+        lines.push(textLine("  Tip: Type 'archive' to inspect secondary & specialized projects.", 'text-text-dim'))
+        lines.push(blankLine())
         streamOutput(lines)
         break
       }
 
       case 'archive':
       case 'all': {
-        const lines = ['', '<span class="font-bold">SECONDARY &amp; ARCHIVED PROJECTS CATALOG</span>', '']
+        const lines = [blankLine(), textLine('SECONDARY & ARCHIVED PROJECTS CATALOG', 'font-bold'), blankLine()]
         portfolio.archive.forEach((p, idx) => {
-          const link = p.url ? ` <span class="text-text-dim">(${p.url})</span>` : ''
-          lines.push(`  <span class="text-amber">0${idx + 1}. [${p.name}]</span>  ${p.year} <span class="text-accent-green">[${p.stamp}]</span>${link}`)
-          lines.push(`     ${p.description}`)
-          lines.push(`     Stack: ${p.tags.join(' · ')}`)
-          lines.push('')
+          lines.push(
+            spansLine(
+              { text: `  0${idx + 1}. [${p.name}]`, className: 'text-amber' },
+              { text: `  ${p.year} ` },
+              { text: `[${p.stamp}]`, className: 'text-accent-green' },
+              ...(p.url ? [{ text: ` (${p.url})`, className: 'text-text-dim' }] : [])
+            )
+          )
+          lines.push(textLine(`     ${p.description}`))
+          lines.push(textLine(`     Stack: ${p.tags.join(' · ')}`))
+          lines.push(blankLine())
         })
         streamOutput(lines)
         break
       }
 
       case 'experience': {
-        const lines = ['', '<span class="font-bold">01 // WORK &amp; RESEARCH EXPERIENCE</span>', '']
+        const lines = [blankLine(), textLine('01 // WORK & RESEARCH EXPERIENCE', 'font-bold'), blankLine()]
         portfolio.experience.forEach(e => {
-          lines.push(`  <span class="text-text-dim">[ ${e.dateRange} ]</span>`)
-          lines.push(`  <span class="font-bold text-accent-green">${e.role}</span> @ <span class="font-bold">${e.company}</span>`)
-          lines.push(`    ${e.description}`)
-          lines.push('')
+          lines.push(textLine(`  [ ${e.dateRange} ]`, 'text-text-dim'))
+          lines.push(
+            spansLine(
+              { text: `  ${e.role}`, className: 'font-bold text-accent-green' },
+              { text: ' @ ' },
+              { text: e.company, className: 'font-bold' }
+            )
+          )
+          lines.push(textLine(`    ${e.description}`))
+          lines.push(blankLine())
         })
         if (portfolio.leadership && portfolio.leadership.length > 0) {
-          lines.push('<span class="font-bold">02 // CLUBS &amp; COMMUNITY LEADERSHIP</span>')
-          lines.push('')
+          lines.push(textLine('02 // CLUBS & COMMUNITY LEADERSHIP', 'font-bold'))
+          lines.push(blankLine())
           portfolio.leadership.forEach(l => {
-            lines.push(`  <span class="text-text-dim">[ ${l.dateRange} ]</span>`)
-            lines.push(`  <span class="font-bold text-amber">${l.role}</span> @ <span class="font-bold">${l.company}</span>`)
-            lines.push(`    ${l.description}`)
-            lines.push('')
+            lines.push(textLine(`  [ ${l.dateRange} ]`, 'text-text-dim'))
+            lines.push(
+              spansLine(
+                { text: `  ${l.role}`, className: 'font-bold text-amber' },
+                { text: ' @ ' },
+                { text: l.company, className: 'font-bold' }
+              )
+            )
+            lines.push(textLine(`    ${l.description}`))
+            lines.push(blankLine())
           })
         }
         streamOutput(lines)
@@ -223,56 +291,62 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
 
       case 'contact':
         streamOutput([
-          '',
-          '<span class="font-bold">INQUIRY & CONTACT PROTOCOL</span>',
-          '',
-          `  Email:    <span class="text-accent-green">${portfolio.contact.email}</span>`,
-          `  Domain:   <span class="text-accent-green">${portfolio.contact.domain}</span>`,
-          `  GitHub:   <span class="text-accent-green">${portfolio.contact.github}</span>`,
-          `  LinkedIn: <span class="text-accent-green">${portfolio.contact.linkedin}</span>`,
-          `  Resume:   <span class="text-accent-green">${portfolio.contact.cv}</span>`,
-          '',
+          blankLine(),
+          textLine('INQUIRY & CONTACT PROTOCOL', 'font-bold'),
+          blankLine(),
+          spansLine({ text: '  Email:    ' }, { text: portfolio.contact.email, className: 'text-accent-green' }),
+          spansLine({ text: '  Domain:   ' }, { text: portfolio.contact.domain, className: 'text-accent-green' }),
+          spansLine({ text: '  GitHub:   ' }, { text: portfolio.contact.github, className: 'text-accent-green' }),
+          spansLine({ text: '  LinkedIn: ' }, { text: portfolio.contact.linkedin, className: 'text-accent-green' }),
+          spansLine({ text: '  Resume:   ' }, { text: portfolio.contact.cv, className: 'text-accent-green' }),
+          blankLine(),
         ])
         break
 
       case 'status':
       case 'sys':
         streamOutput([
-          '',
-          '<span class="font-bold">SYSTEM TELEMETRY & LIVE READOUT</span>',
-          '',
-          `  Status:             <span class="text-accent-green">${portfolio.status}</span>`,
-          `  Building:           <span class="text-amber">${portfolio.about.currently.building}</span>`,
-          `  Reading:            ${portfolio.about.currently.reading}`,
-          `  Listening:          ${portfolio.about.currently.listening}`,
-          '',
+          blankLine(),
+          textLine('SYSTEM TELEMETRY & LIVE READOUT', 'font-bold'),
+          blankLine(),
+          spansLine({ text: '  Status:             ' }, { text: portfolio.status, className: 'text-accent-green' }),
+          spansLine({ text: '  Building:           ' }, { text: portfolio.about.currently.building, className: 'text-amber' }),
+          textLine(`  Reading:            ${portfolio.about.currently.reading}`),
+          textLine(`  Listening:          ${portfolio.about.currently.listening}`),
+          blankLine(),
         ])
         break
 
       case 'clear':
+        clearStreamTimer()
         setOutputLines([])
+        setStatusMessage('Terminal output cleared.')
         break
 
       case 'exit':
+        clearStreamTimer()
         exitTerminal()
         break
 
       default:
         if (trimmed) {
           streamOutput([
-            `command not found: ${escapeHtml(trimmed)} — type 'help' or 'about' for available commands`,
+            textLine(`command not found: ${trimmed} — type 'help' or 'about' for available commands`),
           ])
         }
         break
     }
 
     setCurrentInput('')
-  }, [exitTerminal, streamOutput])
+  }, [exitTerminal, streamOutput, clearStreamTimer])
+
+  const handleSubmit = useCallback((e) => {
+    e.preventDefault()
+    processCommand(currentInput)
+  }, [currentInput, processCommand])
 
   const handleKeyDown = useCallback((e) => {
-    if (e.key === 'Enter') {
-      processCommand(currentInput)
-    } else if (e.key === 'ArrowUp') {
+    if (e.key === 'ArrowUp') {
       e.preventDefault()
       setHistoryIndex(prev => {
         if (commandHistory.length === 0) return prev
@@ -294,14 +368,16 @@ export function useTerminal({ exitTerminal, onBootComplete }) {
     } else if (e.key === 'Escape') {
       setCurrentInput('')
     }
-  }, [currentInput, commandHistory, processCommand])
+  }, [commandHistory])
 
   return {
     outputLines,
     currentInput,
     setCurrentInput,
     handleKeyDown,
+    handleSubmit,
     bootComplete,
+    statusMessage,
     outputRef,
     inputRef,
   }
