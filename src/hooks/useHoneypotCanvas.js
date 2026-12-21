@@ -5,7 +5,7 @@ const GREEN = [118, 170, 131]
 const AMBER = [255, 176, 0]
 
 // ── Log line pool ──────────────────────────────────────────────────────────
-// Realistic MIRAGEPOT / SSH-honeypot vocabulary.
+// Realistic MiragePot / SSH-honeypot vocabulary.
 // 'normal' = accent-green dim  |  'alert' = accent-green brighter  |  'token' = amber
 const TEMPLATES = [
   { text: 'Connection from 185.220.101.4:52841 — ACCEPT',      kind: 'normal' },
@@ -38,7 +38,6 @@ const TEMPLATES = [
   { text: 'Connection from 198.199.10.1:44821 — ACCEPT',       kind: 'normal' },
 ]
 
-// Generate a realistic-looking timestamp
 function makeTs() {
   const p = n => String(n).padStart(2, '0')
   return `[${p(Math.floor(Math.random() * 24))}:${p(Math.floor(Math.random() * 60))}:${p(Math.floor(Math.random() * 60))}]`
@@ -54,20 +53,28 @@ export function useHoneypotCanvas(canvasRef) {
     const canvas = canvasRef.current
     if (!canvas) return
 
-    // Don't animate for users who prefer reduced motion
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const motionQuery = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (motionQuery.matches) return
 
     const ctx = canvas.getContext('2d')
+    if (!ctx) return
 
-    const FS    = 10.5  // font size
-    const LH    = 19    // line height
-    const SPEED = 0.28  // px per frame
-    const PAD   = 44    // left padding per column
+    const FS = 10.5
+    const LH = 19
+    const SPEED_PER_MS = 0.017 // ~0.28px per 16.6ms frame
+    const FRAME_INTERVAL = 33  // ~30fps to minimize main-thread load on mobile
+    const PAD = 44
 
-    // Each line: { text, kind, y, col }
     let lines = []
-    let raf   = null
-    let W = 0, H = 0
+    let colMaxY = [0, 0]
+    let raf = null
+    let startHandle = null
+    let usedIdleCallback = false
+    let disposed = false
+    let lastDrawTime = 0
+    let W = 0
+    let H = 0
+    let maxW = 0
 
     const rgba = (rgb, a) =>
       `rgba(${rgb[0]},${rgb[1]},${rgb[2]},${Math.max(0, a).toFixed(3)})`
@@ -78,91 +85,149 @@ export function useHoneypotCanvas(canvasRef) {
       return rgba(GREEN, op)
     }
 
-    // Seed both columns with lines spread across the visible area
+    function fitText(rawText) {
+      if (maxW <= 0) return rawText
+      let txt = rawText
+      while (ctx.measureText(txt).width > maxW && txt.length > 8) {
+        txt = txt.slice(0, -4) + '…'
+      }
+      return txt
+    }
+
     function seed() {
       lines = []
+      ctx.font = `${FS}px 'JetBrains Mono', monospace`
+      const halfW = W / 2
+      maxW = Math.max(80, halfW - PAD * 1.6)
       const perCol = Math.ceil(H / LH) + 4
       for (let col = 0; col < 2; col++) {
         for (let i = 0; i < perCol; i++) {
           const t = randTpl()
-          lines.push({ text: `${makeTs()} ${t.text}`, kind: t.kind, y: i * LH, col })
+          lines.push({
+            text: fitText(`${makeTs()} ${t.text}`),
+            kind: t.kind,
+            y: i * LH,
+            col,
+          })
         }
+        colMaxY[col] = (perCol - 1) * LH
       }
     }
 
     function resize() {
       const p = canvas.parentElement
-      W = p ? p.clientWidth  : window.innerWidth
+      W = p ? p.clientWidth : window.innerWidth
       H = p ? p.clientHeight : window.innerHeight
-      canvas.width  = W
+      canvas.width = W
       canvas.height = H
       seed()
     }
 
-    function frame() {
-      // ── Advance all lines upward ───────────────────────────────────────
-      for (const ln of lines) ln.y -= SPEED
+    function frame(now) {
+      if (disposed || motionQuery.matches) return
 
-      // ── Recycle lines that scrolled off the top ────────────────────────
-      for (const ln of lines) {
+      if (lastDrawTime && now - lastDrawTime < FRAME_INTERVAL) {
+        raf = requestAnimationFrame(frame)
+        return
+      }
+
+      const dt = lastDrawTime ? Math.min(now - lastDrawTime, 100) : FRAME_INTERVAL
+      lastDrawTime = now
+      const dy = SPEED_PER_MS * dt
+
+      colMaxY[0] -= dy
+      colMaxY[1] -= dy
+
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i]
+        ln.y -= dy
         if (ln.y < -LH) {
           const t = randTpl()
-          ln.text = `${makeTs()} ${t.text}`
+          ln.text = fitText(`${makeTs()} ${t.text}`)
           ln.kind = t.kind
-          // Place below the bottommost line in the same column
-          const colLines = lines.filter(l => l.col === ln.col)
-          const maxY = Math.max(...colLines.map(l => l.y))
-          ln.y = maxY + LH
+          ln.y = colMaxY[ln.col] + LH
+          colMaxY[ln.col] = ln.y
         }
       }
 
-      // ── Draw ───────────────────────────────────────────────────────────
       ctx.clearRect(0, 0, W, H)
       ctx.font = `${FS}px 'JetBrains Mono', monospace`
       ctx.textBaseline = 'top'
 
       const halfW = W / 2
+      const baseOp = W < 640 ? 0.045 : 0.065
 
-      for (const ln of lines) {
+      for (let i = 0; i < lines.length; i++) {
+        const ln = lines[i]
         if (ln.y < -LH || ln.y > H + LH) continue
 
-        // Opacity: flat in the middle, fades top 40 %, fades bottom 12 %
-        let op = 0.07
-        if (ln.y < H * 0.40) op = 0.07 * (ln.y / (H * 0.40))
-        if (ln.y > H * 0.88) op = 0.07 * ((H - ln.y) / (H * 0.12))
+        let op = baseOp
+        if (ln.y < H * 0.40) op = baseOp * (ln.y / (H * 0.40))
+        if (ln.y > H * 0.88) op = baseOp * ((H - ln.y) / (H * 0.12))
         if (op < 0.003) continue
 
         ctx.fillStyle = lineColor(ln.kind, op)
-
-        const x    = ln.col === 0 ? PAD : halfW + PAD / 2
-        const maxW = halfW - PAD * 1.6
-
-        let txt = ln.text
-        while (ctx.measureText(txt).width > maxW && txt.length > 8) {
-          txt = txt.slice(0, -4) + '…'
-        }
-        ctx.fillText(txt, x, Math.round(ln.y))
+        const x = ln.col === 0 ? PAD : halfW + PAD / 2
+        ctx.fillText(ln.text, x, Math.round(ln.y))
       }
 
       raf = requestAnimationFrame(frame)
     }
 
-    // Pause when the tab is hidden to save CPU
     function onVisibility() {
-      if (document.hidden) cancelAnimationFrame(raf)
-      else raf = requestAnimationFrame(frame)
+      if (document.hidden) {
+        if (raf) cancelAnimationFrame(raf)
+        raf = null
+      } else if (!motionQuery.matches && !raf) {
+        lastDrawTime = 0
+        raf = requestAnimationFrame(frame)
+      }
+    }
+
+    function onMotionChange(e) {
+      if (e.matches) {
+        if (raf) cancelAnimationFrame(raf)
+        raf = null
+        ctx.clearRect(0, 0, W, H)
+      } else if (!document.hidden && !raf) {
+        lastDrawTime = 0
+        raf = requestAnimationFrame(frame)
+      }
     }
 
     const ro = new ResizeObserver(resize)
     ro.observe(canvas.parentElement ?? document.body)
-    resize()
-    raf = requestAnimationFrame(frame)
+
+    const start = () => {
+      if (disposed || motionQuery.matches) return
+      resize()
+      raf = requestAnimationFrame(frame)
+    }
+
+    // Defer canvas initialization past initial paint so FCP/LCP remain unblocked
+    if ('requestIdleCallback' in window) {
+      usedIdleCallback = true
+      startHandle = window.requestIdleCallback(start, { timeout: 400 })
+    } else {
+      startHandle = window.setTimeout(start, 200)
+    }
+
     document.addEventListener('visibilitychange', onVisibility)
+    motionQuery.addEventListener('change', onMotionChange)
 
     return () => {
-      cancelAnimationFrame(raf)
+      disposed = true
+      if (startHandle !== null) {
+        if (usedIdleCallback && 'cancelIdleCallback' in window) {
+          window.cancelIdleCallback(startHandle)
+        } else {
+          clearTimeout(startHandle)
+        }
+      }
+      if (raf) cancelAnimationFrame(raf)
       ro.disconnect()
       document.removeEventListener('visibilitychange', onVisibility)
+      motionQuery.removeEventListener('change', onMotionChange)
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 }
